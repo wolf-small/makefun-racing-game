@@ -103,23 +103,27 @@ function stepCar(car, input, dt, track) {
   car.x += car.vx * dt;
   car.y += car.vy * dt;
 
-  // Soft barrier beyond the kerbs: push back in, scrub speed, flag a scrape.
+  // Soft barrier beyond the kerbs: clamp back inside, cancel the outward
+  // velocity (with a slight bounce), and scrub speed gently — frame-rate
+  // independent, so a car can slide along the wall and drive away again
+  // instead of being glued to it.
   car.scraping = false;
   const after = track.nearest(car.x, car.y, car.hint);
   car.hint = after.index;
   const limit = track.ROAD_HALF + track.KERB + 14;
   if (Math.abs(after.lateral) > limit) {
     const frame = track.frameAt(after.s);
-    const clamped = Math.sign(after.lateral) * limit;
+    const clamped = Math.sign(after.lateral) * (limit - 1);
     car.x = frame.x + frame.nx * clamped;
     car.y = frame.y + frame.ny * clamped;
     const outward = car.vx * frame.nx * Math.sign(after.lateral) + car.vy * frame.ny * Math.sign(after.lateral);
     if (outward > 0) {
-      car.vx -= frame.nx * Math.sign(after.lateral) * outward * 1.4;
-      car.vy -= frame.ny * Math.sign(after.lateral) * outward * 1.4;
+      car.vx -= frame.nx * Math.sign(after.lateral) * outward * 1.15;
+      car.vy -= frame.ny * Math.sign(after.lateral) * outward * 1.15;
     }
-    car.vx *= 0.82;
-    car.vy *= 0.82;
+    const scrub = Math.exp(-1.6 * dt);
+    car.vx *= scrub;
+    car.vy *= scrub;
     car.scraping = Math.abs(vForward) > 40;
   }
 
